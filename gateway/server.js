@@ -46,12 +46,13 @@ app.get('/health', (_req, res) => {
 
 app.get('/metrics', metricsHandler);
 
-// Route to specific services
-app.use('/api/books', createProxy('http://books-service.readers-haven.svc:5002'));
-app.use('/api/inventory', createProxy('http://inventory-service.readers-haven.svc:5003'));
-app.use('/api/orders', createProxy('http://order-service.readers-haven.svc:5004'));
-app.use('/api/payments', createProxy('http://payment-service.readers-haven.svc:5005'));
-app.use('/api/quotes', createProxy('http://quotes-service.readers-haven.svc:5006'));
+// Route to specific services. These environment variables are provided by the
+// Kubernetes ConfigMap and can be overridden for local development.
+app.use('/api/books', createProxy(process.env.BOOKS_SERVICE_URL || 'http://books-service:5002'));
+app.use('/api/inventory', createProxy(process.env.INVENTORY_SERVICE_URL || 'http://inventory-service:5005'));
+app.use('/api/orders', createProxy(process.env.ORDER_SERVICE_URL || 'http://order-service:5004'));
+app.use('/api/payments', createProxy(process.env.PAYMENT_SERVICE_URL || 'http://payment-service:5010'));
+app.use('/api/quotes', createProxy(process.env.QUOTES_SERVICE_URL || 'http://quotes-service:5003'));
 app.use('/auth', createProxy(BACKEND_URL));
 app.use('/api', createProxy(BACKEND_URL));
 
