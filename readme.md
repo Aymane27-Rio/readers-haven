@@ -28,11 +28,11 @@ This project was the result of a collaboration between Ayman Benmessaoud and Abd
 
 ## Prerequisites
 
-- **OS**: Windows (tested with Docker Desktop + Kubernetes)
-- **Node.js**: v18+ (recommended)
-- **Docker Desktop** with **Kubernetes** enabled
-- **kubectl** in your `PATH`
-- **PowerShell** (for the helper scripts)
+- **OS**: Ubuntu/Linux or Windows
+- **Node.js**: v26 (matches CI and the service container image; see `.nvmrc`)
+- **Docker Engine** (Docker Desktop on Windows)
+- **Kubernetes cluster and `kubectl`** when deploying the manifests
+- **PowerShell** only when using the `.ps1` helper scripts
 
 ---
 

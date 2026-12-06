@@ -5,7 +5,7 @@
 #       --build-arg PORT=5001 \
 #       -f Dockerfile.service .
 
-FROM node:18-alpine AS base
+FROM node:26-alpine AS base
 
 ARG SERVICE_DIR
 ARG PORT

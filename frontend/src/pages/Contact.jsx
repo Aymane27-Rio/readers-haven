@@ -1,4 +1,3 @@
-import React from "react";
 import Navbar from "../components/Navbar.jsx";
 import Breadcrumbs from "../components/Breadcrumbs.jsx";
 

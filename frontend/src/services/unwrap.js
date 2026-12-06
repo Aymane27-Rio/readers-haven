@@ -19,7 +19,7 @@ const ensureCsrfCookie = async () => {
   if (readCsrfCookie()) return;
   try {
     await fetch(`${API_BASE}/auth/csrf`, { credentials: "include" });
-  } catch (_) {
+  } catch {
     // Ignore fetch errors; subsequent request will surface issues.
   }
 };

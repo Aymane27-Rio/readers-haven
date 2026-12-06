@@ -1,9 +1,9 @@
 import React from "react";
 import Navbar from "../components/Navbar.jsx";
 import Breadcrumbs from "../components/Breadcrumbs.jsx";
-import { API_BASE, API_ORIGIN, UPLOADS_BASE } from "../services/apiBase.js";
+import { API_ORIGIN, UPLOADS_BASE } from "../services/apiBase.js";
 import { fetchJson } from "../services/unwrap.js";
-import { useToast } from "../components/ToastProvider.jsx";
+import { useToast } from "../components/ToastContext.js";
 
 export default function Profile() {
   const token = React.useMemo(() => localStorage.getItem("token") || sessionStorage.getItem("token"), []);
@@ -11,7 +11,7 @@ export default function Profile() {
   const storedName = React.useMemo(() => {
     try {
       return localStorage.getItem("name") || sessionStorage.getItem("name") || "";
-    } catch (_) {
+    } catch {
       return "";
     }
   }, []);
@@ -33,15 +33,9 @@ export default function Profile() {
   const [quotes, setQuotes] = React.useState([]);
   const [quoteText, setQuoteText] = React.useState("");
   const [quoteAuthor, setQuoteAuthor] = React.useState("");
-  // Settings (local only for now)
-  const [theme, setTheme] = React.useState('system'); // 'system' | 'light' | 'dark'
-  const [emailUpdates, setEmailUpdates] = React.useState(true);
-  const [showShelvesPublic, setShowShelvesPublic] = React.useState(true);
 
   const displayName = name?.trim() || storedName?.trim() || "Reader";
   const first = displayName.split(" ")[0] || displayName;
-
-  const getPayload = (d) => (d && typeof d === 'object' && 'status' in d && 'data' in d ? d.data : d);
 
   // Load current profile
   React.useEffect(() => {
@@ -57,28 +51,18 @@ export default function Profile() {
           setAvatarUrl(url);
           localStorage.setItem("avatarUrl", url);
         }
-        if (data.name) { localStorage.setItem("name", data.name); try { window.dispatchEvent(new Event('auth:name')); } catch (_) { } }
+        if (data.name) {
+          localStorage.setItem("name", data.name);
+          window.dispatchEvent(new Event("auth:name"));
+        }
         // decide initial mode: if user has basic info, show view
         setMode((data.name || data.username || data.bio || data.location) ? 'view' : 'edit');
 
-      } catch (_) { }
+      } catch {
+        // Profile data is optional while the page is loading.
+      }
     })();
   }, [token]);
-
-  // Load settings from localStorage
-  React.useEffect(() => {
-    try {
-      const s = JSON.parse(localStorage.getItem('settings') || '{}');
-      if (s.theme) setTheme(s.theme);
-      if (typeof s.emailUpdates === 'boolean') setEmailUpdates(s.emailUpdates);
-      if (typeof s.showShelvesPublic === 'boolean') setShowShelvesPublic(s.showShelvesPublic);
-    } catch (_) { }
-  }, []);
-
-  const saveSettings = () => {
-    const s = { theme, emailUpdates, showShelvesPublic };
-    try { localStorage.setItem('settings', JSON.stringify(s)); setStatus('Settings saved'); setTimeout(() => setStatus(''), 1200); } catch (_) { }
-  };
 
   // Load user's quotes
   React.useEffect(() => {
@@ -87,7 +71,9 @@ export default function Profile() {
       try {
         const data = await fetchJson(`${API_ORIGIN}/quotes`, { headers: { Authorization: `Bearer ${token}` } });
         setQuotes(data);
-      } catch (_) { }
+      } catch {
+        // Quotes are optional profile content.
+      }
     })();
   }, [token]);
 
@@ -108,7 +94,7 @@ export default function Profile() {
       setTimeout(() => setStatus(""), 1200);
       notify("Quote added");
 
-    } catch (_) {
+    } catch {
       setError("Network error while adding quote");
       notify("Failed to add quote", "error");
     }
@@ -120,7 +106,7 @@ export default function Profile() {
       await fetchJson(`${API_ORIGIN}/quotes/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
       setQuotes((prev) => prev.filter((q) => q._id !== id));
       notify("Quote deleted");
-    } catch (_) {
+    } catch {
       setError("Network error while deleting quote");
       notify("Failed to delete quote", "error");
     }
@@ -141,29 +127,13 @@ export default function Profile() {
           else if (s === "read") counts.read += 1;
         });
         setShelves(counts);
-      } catch (_) { }
+      } catch {
+        // Keep the page available if the books endpoint cannot be reached.
+      }
     })();
   }, [token]);
 
-  // Drag and drop for avatar
-  React.useEffect(() => {
-    const el = dropRef.current;
-    if (!el) return;
-    const onPrevent = (e) => { e.preventDefault(); e.stopPropagation(); };
-    const onDrop = async (e) => {
-      onPrevent(e);
-      if (!e.dataTransfer.files?.length) return;
-      await handleFile(e.dataTransfer.files[0]);
-    };
-    ["dragenter", "dragover", "dragleave", "drop"].forEach(ev => el.addEventListener(ev, onPrevent));
-    el.addEventListener("drop", onDrop);
-    return () => {
-      ["dragenter", "dragover", "dragleave", "drop"].forEach(ev => el.removeEventListener(ev, onPrevent));
-      el.removeEventListener("drop", onDrop);
-    };
-  }, []);
-
-  const handleFile = async (file) => {
+  const handleFile = React.useCallback(async (file) => {
     setError("");
     if (!file) return;
     const allowed = ["image/jpeg", "image/png", "image/webp"];
@@ -180,13 +150,41 @@ export default function Profile() {
       setStatus("Avatar updated");
       setTimeout(() => setStatus(""), 1500);
       notify("Avatar updated");
-    } catch (e) {
+    } catch {
       setError("Network error while uploading avatar");
       notify("Failed to upload avatar", "error");
     } finally {
       setUploading(false);
     }
-  };
+  }, [token, notify]);
+
+  // Drag and drop for avatar uploads.
+  React.useEffect(() => {
+    const element = dropRef.current;
+    if (!element) return undefined;
+
+    const preventDefault = (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+    };
+    const onDrop = async (event) => {
+      preventDefault(event);
+      const file = event.dataTransfer.files?.[0];
+      if (file) await handleFile(file);
+    };
+
+    ["dragenter", "dragover", "dragleave", "drop"].forEach((eventName) => {
+      element.addEventListener(eventName, preventDefault);
+    });
+    element.addEventListener("drop", onDrop);
+
+    return () => {
+      ["dragenter", "dragover", "dragleave", "drop"].forEach((eventName) => {
+        element.removeEventListener(eventName, preventDefault);
+      });
+      element.removeEventListener("drop", onDrop);
+    };
+  }, [handleFile]);
 
   const onPickFile = (e) => { const f = e.target.files?.[0]; if (f) handleFile(f); };
 
@@ -200,7 +198,10 @@ export default function Profile() {
         headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
         body: JSON.stringify({ name, username, bio, location })
       });
-      if (data?.name) { localStorage.setItem("name", data.name); try { window.dispatchEvent(new Event('auth:name')); } catch (_) { } }
+      if (data?.name) {
+        localStorage.setItem("name", data.name);
+        window.dispatchEvent(new Event("auth:name"));
+      }
       setStatus("Profile saved");
       setTimeout(() => setStatus(""), 1500);
       setMode('view');
@@ -235,7 +236,7 @@ export default function Profile() {
         setError(d.message || "Failed to remove photo");
         notify(d.message || "Failed to remove photo", "error");
       }
-    } catch (_) {
+    } catch {
       setError("Network error while removing photo");
       notify("Network error while removing photo", "error");
     } finally {

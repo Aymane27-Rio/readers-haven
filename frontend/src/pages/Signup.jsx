@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import { useState } from "react";
 import { useNavigate, Link } from "react-router-dom";
 import { API_BASE, AUTH_BASE } from "../services/apiBase.js";
 import { fetchJson } from "../services/unwrap.js";
@@ -37,7 +37,9 @@ export default function Signup() {
         // Explicitly send a dev bypass marker when no captcha is configured
         recaptchaToken = "DEV_BYPASS";
       }
-    } catch (_) { }
+    } catch {
+      // Submit without a reCAPTCHA token; the server decides whether it is required.
+    }
 
     if (formData.password !== formData.confirm) {
       setError("Passwords do not match.");
@@ -51,15 +53,29 @@ export default function Signup() {
         body: JSON.stringify({ name: formData.name, email: formData.email, password: formData.password, recaptchaToken }),
       });
 
-      try { if (SITE_KEY && window.grecaptcha) window.grecaptcha.reset(); } catch (_) { }
+      try {
+        if (SITE_KEY && window.grecaptcha) window.grecaptcha.reset();
+      } catch {
+        // Registration has succeeded even if the widget cannot reset.
+      }
 
       if (!data?.token) {
         throw new Error("Registration response missing token");
       }
 
-      try { localStorage.setItem("token", data.token); window.dispatchEvent(new Event('auth:token')); } catch (_) { }
+      try {
+        localStorage.setItem("token", data.token);
+      } catch {
+        // Cookie authentication remains available when browser storage is blocked.
+      }
+      window.dispatchEvent(new Event("auth:token"));
       if (data?.name) {
-        try { localStorage.setItem("name", data.name); window.dispatchEvent(new Event('auth:name')); } catch (_) { }
+        try {
+          localStorage.setItem("name", data.name);
+        } catch {
+          // Saving the display name is optional.
+        }
+        window.dispatchEvent(new Event("auth:name"));
       }
 
       navigate("/home");
