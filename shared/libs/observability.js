@@ -116,7 +116,7 @@ export function createHttpMetrics(serviceName) {
     registers: [registry],
   });
 
-  const normalizeRoute = (req) => req.route?.path || req.originalUrl || req.path || 'unknown';
+  const normalizeRoute = (req) => req.route?.path || req.path || 'unknown';
 
   const metricsMiddleware = (req, res, next) => {
     const method = req.method;

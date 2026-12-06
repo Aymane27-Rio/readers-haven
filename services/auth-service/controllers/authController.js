@@ -109,38 +109,45 @@ export const registerUser = async (req, res) => {
   const { name, email, password, recaptchaToken } = req.body;
 
   try {
-    // Verify reCAPTCHA if secret configured (with dev bypass)
-    const isProd = process.env.NODE_ENV === 'production';
-    const hasSecret = !!process.env.RECAPTCHA_SECRET;
-    const devBypass = recaptchaToken === 'DEV_BYPASS';
-    const bypass = devBypass || process.env.RECAPTCHA_BYPASS === 'true' || !isProd || !hasSecret;
+    const isProduction = process.env.NODE_ENV === "production";
+    const hasRecaptchaSecret = Boolean(process.env.RECAPTCHA_SECRET);
+    const canSkipRecaptcha = !isProduction && (
+      recaptchaToken === "DEV_BYPASS" ||
+      process.env.RECAPTCHA_BYPASS === "true" ||
+      !hasRecaptchaSecret
+    );
 
-    if (hasSecret && !bypass) {
+    if (isProduction && !hasRecaptchaSecret) {
+      return sendError(res, 503, "Registration is temporarily unavailable.");
+    }
+
+    if (!canSkipRecaptcha) {
       if (!recaptchaToken) {
         return badRequest(res, "reCAPTCHA required");
       }
+
       try {
-        const doFetch = typeof fetch === 'function' ? fetch : (await import('node-fetch')).default;
+        const doFetch = typeof fetch === "function" ? fetch : (await import("node-fetch")).default;
         const params = new URLSearchParams();
         params.append("secret", process.env.RECAPTCHA_SECRET);
         params.append("response", recaptchaToken);
-        const r = await doFetch("https://www.google.com/recaptcha/api/siteverify", {
+        const response = await doFetch("https://www.google.com/recaptcha/api/siteverify", {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: params,
         });
-        const data = await r.json();
+        const data = await response.json();
+
         if (!data.success) {
-          console.warn("[reCAPTCHA] verification failed:", data);
+          console.warn("[reCAPTCHA] verification failed:", data["error-codes"] || "unknown");
           return badRequest(res, "reCAPTCHA verification failed");
         }
-      } catch (e) {
-        console.error("[reCAPTCHA] verification error:", e?.message || e);
+      } catch (error) {
+        console.error("[reCAPTCHA] verification error:", error?.message || error);
         return sendError(res, 500, "reCAPTCHA verification error");
       }
-    } else if (devBypass) {
-      // Explicitly allow DEV_BYPASS in any non-strict environment (including this K8s cluster)
-      console.log('[reCAPTCHA] DEV_BYPASS token accepted.');
+    } else if (recaptchaToken === "DEV_BYPASS") {
+      console.log("[reCAPTCHA] development bypass accepted.");
     }
 
     const userExists = await User.findOne({ email });

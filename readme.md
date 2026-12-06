@@ -38,79 +38,63 @@ This project was the result of a collaboration between Ayman Benmessaoud and Abd
 
 ## Environment & Secrets Overview
 
-Most configuration is driven by environment variables and Kubernetes ConfigMaps/Secrets.
+Configuration is provided through environment variables and Kubernetes ConfigMaps. Keep credentials in ignored local files or a secret manager; do not commit them to manifests.
 
-- **Root `.env`** 
-  - Location: `./.env`
+- **Local auth-service environment**
+  - Location: ./.env (ignored by Git)
   - Example:
 
-    ```bash
-    JWT_SECRET=change-me-to-a-long-random-string
+    ~~~bash
+    JWT_SECRET=replace-with-a-unique-generated-value
     FRONTEND_URL=http://localhost:32173
     OAUTH_CALLBACK_BASE=http://localhost
-
-    # Optional – only if you want Google login
+    # Optional for production sign-up protection:
+    RECAPTCHA_SECRET=your-private-recaptcha-secret
+    # Optional provider sign-in:
     GOOGLE_CLIENT_ID=your-google-oauth-client-id
     GOOGLE_CLIENT_SECRET=your-google-oauth-client-secret
-    ```
+    ~~~
 
-- **Frontend env**
-  - Location: `./frontend/.env.local`
-  - Already present with sensible defaults:
+  - Generate a strong JWT key with openssl rand -hex 64. Use a different value for each environment.
 
-    ```bash
+- **Frontend environment**
+  - Location: ./frontend/.env.local
+  - Example:
+
+    ~~~bash
     VITE_API_BASE=http://localhost/api
     VITE_UPLOADS_BASE=http://localhost
-    ```
+    VITE_RECAPTCHA_SITE_KEY=your-public-recaptcha-site-key
+    ~~~
+
+  - The site key is public frontend configuration. Keep the matching RECAPTCHA_SECRET private on the server.
 
 - **Kubernetes ConfigMap**
-  - File: `k8s-manifests/config.yml` (first `ConfigMap` object)
-  - Contains non‑secret config like:
-    - `FRONTEND_URL`, `OAUTH_CALLBACK_BASE`
-    - `VITE_API_BASE`, `BACKEND_URL`, service URLs, etc.
-  - You usually do **not** need to edit this unless you change ports/hosts.
+  - File: k8s-manifests/config.yml
+  - Contains non-secret settings and the public VITE_RECAPTCHA_SITE_KEY.
+  - Set the site key there when enabling production sign-up.
 
-- **Kubernetes Secret **
-  - In `k8s-manifests/config.yml` there is a `Secret` named `app-secrets` with **placeholder** values:
+- **Kubernetes Secret**
+  - No credentials are stored in the tracked ConfigMap.
+  - Copy the template to the ignored local manifest, then replace its placeholders:
 
-    ```yaml
-    apiVersion: v1
-    kind: Secret
-    metadata:
-      name: app-secrets
-      namespace: readers-haven
-    type: Opaque
-    stringData:
-      JWT_SECRET: "212da63c..."                  # example only
-      GOOGLE_CLIENT_ID: "your-google-oauth-client-id"
-      GOOGLE_CLIENT_SECRET: "your-google-oauth-client-secret"
-    ```
+    ~~~bash
+    cp k8s-manifests/auth-secrets.local.example k8s-manifests/auth-secrets.local.yml
+    ~~~
 
-  - For real deployments, create a **local, untracked** override file:
+  - Put a newly generated JWT_SECRET and the private RECAPTCHA_SECRET in this file. Add OAuth credentials only when those providers are configured.
+  - Only the auth-service pod receives this Secret; other workloads do not mount it.
+  - Apply the secret after creating the namespace and before the workloads:
 
-    `k8s-manifests/app-secrets.local.yml` (do not commit this file):
+    ~~~bash
+    kubectl apply -f k8s-manifests/namespaces.yml
+    kubectl apply -f k8s-manifests/auth-secrets.local.yml -n readers-haven
+    kubectl apply -f k8s-manifests/
+    ~~~
 
-    ```yaml
-    apiVersion: v1
-    kind: Secret
-    metadata:
-      name: app-secrets
-      namespace: readers-haven
-    type: Opaque
-    stringData:
-      JWT_SECRET: "your-long-random-jwt-secret"
-      GOOGLE_CLIENT_ID: "your-google-oauth-client-id"
-      GOOGLE_CLIENT_SECRET: "your-google-oauth-client-secret"
-      # Optional, normally provided by ConfigMap:
-      # MONGO_URI: "mongodb://mongo:27017/readers-haven"
-    ```
-
-  - Apply it **after** deploying manifests:
-
-    ```bash
-    kubectl apply -f k8s-manifests/app-secrets.local.yml -n readers-haven
-    ```
-
+  - deploy-k8s.ps1 now checks for and applies the local secret before the workloads.
+  - Production sign-up fails closed if RECAPTCHA_SECRET is missing. The development bypass marker is accepted only outside production.
+  - A credential that was committed should be treated as exposed. Rotate it in the running environment; changing the repository file does not remove it from Git history. After updating the key, restart the workloads so they all use the same value. Existing sessions signed with the old key will need to sign in again.
 
 ---
 
@@ -133,16 +117,9 @@ This starts the **entire** application (frontend + all backend services + MongoD
    cd ..
    ```
 
-3. **Create a simple root `.env` file**
+3. **Prepare local deployment secrets**
 
-   Minimal example:
-
-   ```bash
-   FRONTEND_URL=http://localhost:32173
-   BACKEND_URL=http://localhost
-   ```
-
-   Google OAuth is optional; the app works without it.
+   Before deploying, copy the ignored local Secret template and replace its placeholders. Generate a fresh JWT key with openssl rand -hex 64. Configure the public reCAPTCHA site key in the ConfigMap and its private secret in the local Secret file. See Environment & Secrets Overview above for the exact paths and apply order.
 
 4. **Start Docker Desktop (Kubernetes ON)**
 

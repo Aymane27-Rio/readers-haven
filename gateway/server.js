@@ -25,7 +25,8 @@ app.use(cors({
   allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'X-XSRF-Token', 'Authorization'],
 }));
 app.use(helmet());
-app.use(morgan('combined'));
+morgan.token('request-path', (req) => req.path);
+app.use(morgan(':method :request-path :status :response-time ms'));
 app.use(metricsMiddleware);
 
 const createProxy = (target) => createProxyMiddleware({
