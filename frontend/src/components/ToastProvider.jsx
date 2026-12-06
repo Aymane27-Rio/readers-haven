@@ -1,10 +1,5 @@
 import React from "react";
-
-const ToastCtx = React.createContext({ notify: () => {} });
-
-export function useToast() {
-  return React.useContext(ToastCtx);
-}
+import { ToastContext } from "./ToastContext.js";
 
 export default function ToastProvider({ children }) {
   const [toasts, setToasts] = React.useState([]);
@@ -14,7 +9,7 @@ export default function ToastProvider({ children }) {
     setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 2200);
   }, []);
   return (
-    <ToastCtx.Provider value={{ notify }}>
+    <ToastContext.Provider value={{ notify }}>
       {children}
       <div style={{ position: 'fixed', right: 16, bottom: 16, display: 'grid', gap: 8, zIndex: 9999 }}>
         {toasts.map((t) => (
@@ -23,6 +18,6 @@ export default function ToastProvider({ children }) {
           </div>
         ))}
       </div>
-    </ToastCtx.Provider>
+    </ToastContext.Provider>
   );
 }

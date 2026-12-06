@@ -38,10 +38,15 @@ export default function Login() {
       const storage = remember ? localStorage : sessionStorage;
       storage.setItem("token", data.token);
       if (data?.name) {
-        try { storage.setItem("name", data.name); window.dispatchEvent(new Event('auth:name')); } catch (_) { }
+        try {
+          storage.setItem("name", data.name);
+        } catch {
+          // The active session can continue without saving the display name.
+        }
+        window.dispatchEvent(new Event("auth:name"));
       }
 
-      try { window.dispatchEvent(new Event('auth:token')); } catch (_) { }
+      window.dispatchEvent(new Event("auth:token"));
       navigate("/home");
     } catch (err) {
       setError(err.message || "Invalid credentials");

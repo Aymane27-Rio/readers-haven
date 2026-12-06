@@ -27,7 +27,9 @@ export default function Settings() {
         if (typeof p.emailUpdates === 'boolean') setEmailUpdates(p.emailUpdates);
         if (typeof p.showShelvesPublic === 'boolean') setShowShelvesPublic(p.showShelvesPublic);
         if (p.language) setLanguage(p.language);
-      } catch (_) { }
+      } catch {
+        // The saved settings will remain at their defaults until the request succeeds.
+      }
     })();
   }, [token]);
 
@@ -36,7 +38,9 @@ export default function Settings() {
       localStorage.setItem('lang', lang);
       document.documentElement.lang = lang;
       document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
-    } catch (_) { }
+    } catch {
+      // Language preferences are optional when browser storage is unavailable.
+    }
   };
 
   const handleSave = async (e) => {
@@ -48,16 +52,20 @@ export default function Settings() {
       const data = await fetchJson(`${API_ORIGIN}/users`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` }, body: JSON.stringify({ preferences: { theme, emailUpdates, showShelvesPublic, language } }) });
       const p = data.preferences || {};
       // persist locally as well
-      try { localStorage.setItem('settings', JSON.stringify(p)); } catch (_) { }
+      try {
+        localStorage.setItem('settings', JSON.stringify(p));
+      } catch {
+        // The server remains the source of truth if local storage is unavailable.
+      }
       applyLanguage(p.language || 'en');
       // apply theme immediately
       if (p.theme === 'dark') document.documentElement.setAttribute('data-theme', 'dark');
       else if (p.theme === 'light') document.documentElement.setAttribute('data-theme', 'light');
       else document.documentElement.removeAttribute('data-theme');
-      try { window.dispatchEvent(new Event('settings:changed')); } catch (_) { }
+      window.dispatchEvent(new Event("settings:changed"));
       setStatus('Saved');
       setTimeout(() => setStatus(""), 1200);
-    } catch (_) {
+    } catch {
       setError('Network error');
       setStatus("");
     }
@@ -92,7 +100,9 @@ export default function Settings() {
                         const cur = JSON.parse(localStorage.getItem('settings') || '{}');
                         localStorage.setItem('settings', JSON.stringify({ ...cur, theme: val }));
                         window.dispatchEvent(new Event('settings:changed'));
-                      } catch (_) { }
+                      } catch {
+                        // The selected theme still applies for the current page.
+                      }
                     }}
                   >
                     <option value="system">{t('settings.system')}</option>

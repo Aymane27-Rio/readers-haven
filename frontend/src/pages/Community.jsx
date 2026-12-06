@@ -95,7 +95,9 @@ export default function Community() {
           const data = await res.json();
           setQuotes(data.slice(0, 5));
         }
-      } catch (_) { }
+      } catch {
+        // Quotes are optional content on the community page.
+      }
     })();
   }, [token]);
 

@@ -1,4 +1,3 @@
-import React from "react";
 
 export default function LoadingSkeleton({ rows = 3, variant = 'card' }) {
   const Row = () => (

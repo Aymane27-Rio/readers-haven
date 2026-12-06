@@ -11,8 +11,7 @@ export default class ErrorBoundary extends React.Component {
   }
 
   componentDidCatch(error, info) {
-    // Optionally send to logging service
-    // console.error('ErrorBoundary', error, info);
+    console.error("Error boundary caught a rendering error", error, info);
   }
 
   render() {

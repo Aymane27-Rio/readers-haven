@@ -1,8 +1,7 @@
-import React, { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import Navbar from "../components/Navbar.jsx";
 import Footer from "../components/Footer.jsx";
-import { motion } from "framer-motion";
 import { genreData } from "../data/genres.js";
 import { t } from "../i18n.js";
 import Breadcrumbs from "../components/Breadcrumbs.jsx";

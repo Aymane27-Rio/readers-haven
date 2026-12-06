@@ -23,7 +23,7 @@ export default function ForgotPassword() {
       });
       setStatus("If that email exists, a reset link has been sent.");
       if (data?.resetUrl) setDevLink(data.resetUrl);
-    } catch (_) {
+    } catch {
       setError("Network error");
       setStatus("");
     }

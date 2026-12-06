@@ -30,11 +30,25 @@ export default function ResetPassword() {
       });
       // Backend now sets a secure HttpOnly cookie; we also keep token in storage
       // for compatibility with existing route guards until we fully migrate.
-      try { if (data.token) { localStorage.setItem("token", data.token); window.dispatchEvent(new Event('auth:token')); } } catch (_) { }
-      try { if (data.name) { localStorage.setItem("name", data.name); window.dispatchEvent(new Event('auth:name')); } } catch (_) { }
+      if (data.token) {
+        try {
+          localStorage.setItem("token", data.token);
+        } catch {
+          // The server cookie can still authenticate the updated session.
+        }
+        window.dispatchEvent(new Event("auth:token"));
+      }
+      if (data.name) {
+        try {
+          localStorage.setItem("name", data.name);
+        } catch {
+          // Saving the display name is optional.
+        }
+        window.dispatchEvent(new Event("auth:name"));
+      }
       setStatus("Password updated. Redirecting...");
       setTimeout(() => navigate("/home"), 600);
-    } catch (_) {
+    } catch {
       setError("Network error");
       setStatus("");
     }

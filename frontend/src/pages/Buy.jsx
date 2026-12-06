@@ -3,7 +3,7 @@ import Navbar from "../components/Navbar.jsx";
 import Breadcrumbs from "../components/Breadcrumbs.jsx";
 import { API_ORIGIN } from "../services/apiBase.js";
 import { fetchJson } from "../services/unwrap.js";
-import { useToast } from "../components/ToastProvider.jsx";
+import { useToast } from "../components/ToastContext.js";
 
 const demoCatalog = [
     {

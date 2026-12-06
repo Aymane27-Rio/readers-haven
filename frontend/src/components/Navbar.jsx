@@ -2,49 +2,68 @@ import React from "react";
 import { Link, NavLink, useNavigate } from "react-router-dom";
 import { GiBookCover } from "react-icons/gi";
 import { t } from "../i18n.js";
-import { API_BASE, API_ORIGIN, UPLOADS_BASE } from "../services/apiBase.js";
+import { API_BASE, UPLOADS_BASE } from "../services/apiBase.js";
 import { fetchJson } from "../services/unwrap.js";
+
+const readStorageValue = (storage, key) => {
+  try {
+    return storage.getItem(key) || "";
+  } catch {
+    return "";
+  }
+};
+
+const removeStorageValue = (storage, key) => {
+  try {
+    storage.removeItem(key);
+  } catch {
+    // Clearing saved data is best-effort when browser storage is unavailable.
+  }
+};
 
 export default function Navbar() {
   const navigate = useNavigate();
-  const readToken = () => localStorage.getItem("token") || sessionStorage.getItem("token");
-  const readName = () => localStorage.getItem("name") || sessionStorage.getItem("name") || "";
+  const readToken = () => readStorageValue(localStorage, "token") || readStorageValue(sessionStorage, "token");
+  const readName = () => readStorageValue(localStorage, "name") || readStorageValue(sessionStorage, "name");
   const [token, setToken] = React.useState(readToken);
   const [name, setName] = React.useState(readName);
   const [avatarUrl, setAvatarUrl] = React.useState("");
   const [open, setOpen] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const menuRef = React.useRef(null);
-  // Inline settings in dropdown
-  const [theme, setTheme] = React.useState(() => (JSON.parse(localStorage.getItem('settings') || '{}').theme) || 'system');
-  const [emailUpdates, setEmailUpdates] = React.useState(() => {
-    const s = JSON.parse(localStorage.getItem('settings') || '{}');
-    return typeof s.emailUpdates === 'boolean' ? s.emailUpdates : true;
-  });
-  const [showShelvesPublic, setShowShelvesPublic] = React.useState(() => {
-    const s = JSON.parse(localStorage.getItem('settings') || '{}');
-    return typeof s.showShelvesPublic === 'boolean' ? s.showShelvesPublic : true;
-  });
   const [search, setSearch] = React.useState(() => {
     // prefill from URL param or last search from localStorage
     try {
       const url = new URL(window.location.href);
       const q = url.searchParams.get("q");
       return q ?? localStorage.getItem("lastSearch") ?? "";
-    } catch (_) { return localStorage.getItem("lastSearch") ?? ""; }
+    } catch {
+      return readStorageValue(localStorage, "lastSearch");
+    }
   });
   const debounceRef = React.useRef(null);
 
   React.useEffect(() => {
-    const onToken = () => { try { localStorage.removeItem('avatarUrl'); } catch (_) { }; setAvatarUrl(""); setToken(readToken()); };
+    const onToken = () => {
+      removeStorageValue(localStorage, "avatarUrl");
+      setAvatarUrl("");
+      setToken(readToken());
+    };
     const onName = () => setName(readName());
+    const onStorage = (event) => {
+      if (event.key === "token" || event.key === "name") {
+        onToken();
+        onName();
+      }
+    };
+
     window.addEventListener('auth:token', onToken);
     window.addEventListener('auth:name', onName);
-    window.addEventListener('storage', (e) => { if (e.key === 'token' || e.key === 'name') { onToken(); onName(); } });
+    window.addEventListener('storage', onStorage);
     return () => {
       window.removeEventListener('auth:token', onToken);
       window.removeEventListener('auth:name', onName);
-      window.removeEventListener('storage', onToken);
+      window.removeEventListener('storage', onStorage);
     };
   }, []);
 
@@ -60,7 +79,9 @@ export default function Navbar() {
           localStorage.setItem('avatarUrl', url);
           setAvatarUrl(url);
         }
-      } catch (_) { }
+      } catch {
+        // The navbar can render without profile data when the request fails.
+      }
     };
     load();
   }, [token]);
@@ -76,14 +97,16 @@ export default function Navbar() {
   const handleLogout = async () => {
     try {
       await fetchJson(`${API_BASE}/auth/logout`, { method: "POST" });
-    } catch (_) { }
+    } catch {
+      // Session cleanup still proceeds if the server cannot be reached.
+    }
     localStorage.removeItem("token");
     sessionStorage.removeItem("token");
-    try { localStorage.removeItem("name"); } catch (_) { }
-    try { sessionStorage.removeItem("name"); } catch (_) { }
-    try { localStorage.removeItem("avatarUrl"); } catch (_) { }
-    try { window.dispatchEvent(new Event('auth:token')); } catch (_) { }
-    try { window.dispatchEvent(new Event('auth:name')); } catch (_) { }
+    removeStorageValue(localStorage, "name");
+    removeStorageValue(sessionStorage, "name");
+    removeStorageValue(localStorage, "avatarUrl");
+    window.dispatchEvent(new Event('auth:token'));
+    window.dispatchEvent(new Event('auth:name'));
     navigate("/login");
   };
 
