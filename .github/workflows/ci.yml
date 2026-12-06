@@ -1,62 +1,74 @@
-name: Readers Haven CI/CD
+name: Readers Haven CI
 
 on:
   push:
-    branches: [ main, dev ]
+    branches: [main]
   pull_request:
-    branches: [ main, dev ]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
 
 env:
-  NODE_VERSION: 20
-  DOCKER_REGISTRY: ${{ secrets.DOCKER_REGISTRY || 'ghcr.io' }}
-  REGISTRY_USER: ${{ secrets.REGISTRY_USER || github.actor }}
-  REGISTRY_PASSWORD: ${{ secrets.REGISTRY_PASSWORD }}
-  KUBE_CONFIG_DATA: ${{ secrets.KUBE_CONFIG_DATA }}
-  KUBE_NAMESPACE: readers-haven
-  SERVICES: |
-    books-service
-    quotes-service
-    order-service
-    inventory-service
-    payment-service
-    auth-service
-  GATEWAY_DIR: gateway
+  NODE_VERSION: 26
 
 jobs:
-  test:
-    name: Install & Test Services
+  frontend:
+    name: Frontend lint and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
 
       - uses: actions/setup-node@v4
         with:
           node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        run: npm ci --prefix frontend
+
+      - name: Lint frontend
+        run: npm run lint --prefix frontend
+
+      - name: Build frontend
+        run: npm run build --prefix frontend
+
+  services:
+    name: Test ${{ matrix.package }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        package:
+          - gateway
+          - services/auth-service
+          - services/books-service
+          - services/quotes-service
+          - services/order-service
+          - services/inventory-service
+          - services/payment-service
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
           cache-dependency-path: |
             shared/package-lock.json
-            services/*/package-lock.json
-            gateway/package-lock.json
+            ${{ matrix.package }}/package-lock.json
 
-      - name: Install All Dependencies
-        run: |
-          set -e
-          npm ci --prefix shared
-          npm ci --prefix services/auth-service
-          npm ci --prefix services/books-service
-          npm ci --prefix services/quotes-service
-          npm ci --prefix services/order-service
-          npm ci --prefix services/inventory-service
-          npm install --prefix services/payment-service
-          npm ci --prefix gateway
+      - name: Install dependencies
+        run: npm ci --prefix "${{ matrix.package }}"
 
-      - name: Run All Tests
-        run: |
-          set -e
-          npm test --prefix services/auth-service
-          npm test --prefix services/books-service
-          npm test --prefix services/quotes-service
-          npm test --prefix services/order-service
-          npm test --prefix services/inventory-service
-          npm test --prefix services/payment-service
-          npm test --prefix gateway
+      - name: Run package tests
+        run: npm test --prefix "${{ matrix.package }}"
