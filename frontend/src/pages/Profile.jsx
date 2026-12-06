@@ -4,6 +4,7 @@ import Breadcrumbs from "../components/Breadcrumbs.jsx";
 import { API_ORIGIN, UPLOADS_BASE } from "../services/apiBase.js";
 import { fetchJson } from "../services/unwrap.js";
 import { useToast } from "../components/ToastContext.js";
+import ProfileQuotes from "../components/profile/ProfileQuotes.jsx";
 
 export default function Profile() {
   const token = React.useMemo(() => localStorage.getItem("token") || sessionStorage.getItem("token"), []);
@@ -30,9 +31,6 @@ export default function Profile() {
   const [shelves, setShelves] = React.useState({ toRead: 0, currentlyReading: 0, read: 0 });
   const [books, setBooks] = React.useState([]);
   const [selectedShelf, setSelectedShelf] = React.useState(""); // '', 'to-read', 'currently-reading', 'read'
-  const [quotes, setQuotes] = React.useState([]);
-  const [quoteText, setQuoteText] = React.useState("");
-  const [quoteAuthor, setQuoteAuthor] = React.useState("");
 
   const displayName = name?.trim() || storedName?.trim() || "Reader";
   const first = displayName.split(" ")[0] || displayName;
@@ -63,54 +61,6 @@ export default function Profile() {
       }
     })();
   }, [token]);
-
-  // Load user's quotes
-  React.useEffect(() => {
-    (async () => {
-      if (!token) return;
-      try {
-        const data = await fetchJson(`${API_ORIGIN}/quotes`, { headers: { Authorization: `Bearer ${token}` } });
-        setQuotes(data);
-      } catch {
-        // Quotes are optional profile content.
-      }
-    })();
-  }, [token]);
-
-  const addQuote = async (e) => {
-    e.preventDefault();
-    setError("");
-    if (!quoteText.trim()) { setError("Quote text is required"); return; }
-    try {
-      const q = await fetchJson(`${API_ORIGIN}/quotes`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ text: quoteText, author: quoteAuthor })
-      });
-      setQuotes((prev) => [q, ...prev]);
-      setQuoteText("");
-      setQuoteAuthor("");
-      setStatus("Quote added");
-      setTimeout(() => setStatus(""), 1200);
-      notify("Quote added");
-
-    } catch {
-      setError("Network error while adding quote");
-      notify("Failed to add quote", "error");
-    }
-  };
-
-  const deleteQuote = async (id) => {
-    setError("");
-    try {
-      await fetchJson(`${API_ORIGIN}/quotes/${id}`, { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } });
-      setQuotes((prev) => prev.filter((q) => q._id !== id));
-      notify("Quote deleted");
-    } catch {
-      setError("Network error while deleting quote");
-      notify("Failed to delete quote", "error");
-    }
-  };
 
   // Load user's books and compute shelves counts
   React.useEffect(() => {
@@ -309,33 +259,7 @@ export default function Profile() {
                 <button className="vintage-button" onClick={() => setMode('edit')}>Edit Profile</button>
                 {avatarUrl && <button className="gr-btn" onClick={handleRemovePhoto} disabled={saving}>Remove Photo</button>}
               </div>
-              <div className="vintage-card" style={{ marginTop: '1rem', padding: '.75rem' }}>
-                <div className="brand-title" style={{ fontSize: '1.05rem', marginBottom: '.35rem' }}>{first}’s Quotes</div>
-                {quotes.length === 0 ? (
-                  <p className="form-meta">No quotes yet.</p>
-                ) : (
-                  <ul className="grid grid--cards">
-                    {quotes.map((q) => (
-                      <li key={q._id} className="vintage-card" style={{ padding: '.75rem' }}>
-                        <div className="tagline" style={{ marginBottom: '.25rem' }}>&ldquo;{q.text}&rdquo;</div>
-                        {q.author && <div className="form-meta">— {q.author}</div>}
-                        <div style={{ marginTop: '.35rem' }}>
-                          <button className="vintage-button vintage-button--ghost" onClick={() => deleteQuote(q._id)}>Delete</button>
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <form className="form" onSubmit={addQuote} style={{ marginTop: '.6rem' }}>
-                  <div className="form-row">
-                    <input className="input" type="text" placeholder="Quote" value={quoteText} onChange={(e) => setQuoteText(e.target.value)} />
-                  </div>
-                  <div className="form-row">
-                    <input className="input" type="text" placeholder="Author (optional)" value={quoteAuthor} onChange={(e) => setQuoteAuthor(e.target.value)} />
-                  </div>
-                  <button type="submit" className="vintage-button">Add Quote</button>
-                </form>
-              </div>
+              <ProfileQuotes token={token} first={first} />
             </div>
           ) : (
             <div className="vintage-card vintage-card--padded">
