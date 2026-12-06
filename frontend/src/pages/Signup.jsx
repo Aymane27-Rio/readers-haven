@@ -28,17 +28,24 @@ export default function Signup() {
     e.preventDefault();
     setError("");
 
-    // reCAPTCHA v2 (optional): include token if available, but do NOT block submission
     let recaptchaToken = "";
-    try {
-      if (SITE_KEY && window.grecaptcha) {
+    if (SITE_KEY && window.grecaptcha) {
+      try {
         recaptchaToken = window.grecaptcha.getResponse() || "";
-      } else {
-        // Explicitly send a dev bypass marker when no captcha is configured
-        recaptchaToken = "DEV_BYPASS";
+      } catch {
+        setError("reCAPTCHA is not ready. Please try again.");
+        return;
       }
-    } catch {
-      // Submit without a reCAPTCHA token; the server decides whether it is required.
+
+      if (!recaptchaToken) {
+        setError("Please complete the reCAPTCHA check.");
+        return;
+      }
+    } else if (import.meta.env.DEV) {
+      recaptchaToken = "DEV_BYPASS";
+    } else {
+      setError("Sign-up is unavailable until reCAPTCHA is configured.");
+      return;
     }
 
     if (formData.password !== formData.confirm) {

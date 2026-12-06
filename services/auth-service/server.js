@@ -21,8 +21,6 @@ import { config } from "./utils/config.js";
 import { ok, error as sendError } from "./utils/response.js";
 import { initializeTracing, createHttpMetrics } from "../../shared/libs/observability.js";
 
-console.log("MONGO_URI:", process.env.MONGO_URI);
-
 connectDB();
 
 const SERVICE_NAME = "auth-service";
@@ -57,7 +55,10 @@ app.use((req, res, next) => {
   express.json()(req, res, next);
 });
 // Basic request logging
-app.use((req, _res, next) => { logger.info({ id: req.id, method: req.method, url: req.url }); next(); });
+app.use((req, _res, next) => {
+  logger.info({ id: req.id, method: req.method, path: req.path });
+  next();
+});
 app.use(metricsMiddleware);
 app.use(passport.initialize());
 configurePassport();
