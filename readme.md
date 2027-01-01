@@ -2,12 +2,12 @@
 
 Readers Haven is a full-stack web application for book lovers — allowing users to explore, review, and share their favorite reads within a simple, modern interface.  
 The project uses **React + Vite** for the frontend, **Node.js + Express + MongoDB** for the backend, and **Docker + Kubernetes** for local orchestration on Docker Desktop.
-This project was the result of a collaboration between Ayman Benmessaoud and Abdelilah Ikbi.
+This project was the result of a collaboration between Aymane Benmessaoud and Abdelilah Ikbi.
 
 ## Features
 - Browse and discover a curated book library
 - Add, edit, and review books
-- Email/password authentication (with password reset)
+- Email/password authentication (SMTP password reset when configured)
 - Optional Google login
 - React SPA with a clean, Goodreads-inspired UI
 - API served through a single gateway
@@ -46,6 +46,7 @@ Configuration is provided through environment variables and Kubernetes ConfigMap
 
     ~~~bash
     JWT_SECRET=replace-with-a-unique-generated-value
+    NODE_ENV=development
     FRONTEND_URL=http://localhost:32173
     OAUTH_CALLBACK_BASE=http://localhost
     # Optional for production sign-up protection:
@@ -94,7 +95,8 @@ Configuration is provided through environment variables and Kubernetes ConfigMap
 
   - deploy-k8s.ps1 now checks for and applies the local secret before the workloads.
   - Production sign-up fails closed if RECAPTCHA_SECRET is missing. The development bypass marker is accepted only outside production.
-  - Password reset currently has no email delivery. The `/api/auth/forgot` endpoint returns a reset link only when `NODE_ENV` is explicitly `development` or `test`; in production it returns HTTP 503 without creating a token. Configure email delivery before enabling production password reset.
+  - Production password reset requires an HTTPS `FRONTEND_URL` and `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, and `SMTP_FROM` in the auth-service environment. Add the SMTP values to the ignored local Secret file using the commented template in `k8s-manifests/auth-secrets.local.example`. Without these settings, `/api/auth/forgot` returns HTTP 503 without creating a token.
+  - The production endpoint emails a one-hour reset link and never returns its token. Only a SHA-256 hash of the token is stored in MongoDB. In explicit `development` or `test` mode, the endpoint returns a reset link for local use without SMTP.
   - A credential that was committed should be treated as exposed. Rotate it in the running environment; changing the repository file does not remove it from Git history. After updating the key, restart the workloads so they all use the same value. Existing sessions signed with the old key will need to sign in again.
 
 ---

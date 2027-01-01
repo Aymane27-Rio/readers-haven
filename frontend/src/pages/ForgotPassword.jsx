@@ -21,7 +21,9 @@ export default function ForgotPassword() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email })
       });
-      setStatus("If that email exists, a development reset link is shown below.");
+      setStatus(data?.resetUrl
+        ? "If that email exists, a development reset link is shown below."
+        : "If that email exists, check your inbox for a reset link.");
       if (data?.resetUrl) setDevLink(data.resetUrl);
     } catch (err) {
       setError(err.message || "Unable to request a reset link");

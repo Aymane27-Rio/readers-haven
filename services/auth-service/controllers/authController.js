@@ -2,6 +2,7 @@ import User from "../models/User.js";
 import jwt from "jsonwebtoken";
 import crypto from "crypto";
 import { ok, created, error as sendError, unauthorized, badRequest } from "../utils/response.js";
+import { getPasswordResetMailConfig, buildPasswordResetUrl, sendPasswordResetEmail } from "../utils/passwordResetMail.js";
 
 const fallbackSecret = process.env.NODE_ENV === 'production' ? null : 'dev-secret';
 const JWT_SECRET = process.env.JWT_SECRET || (process.env.NODE_ENV === 'test' ? 'test-secret' : fallbackSecret);
@@ -61,36 +62,62 @@ const sendAuthResponse = (res, user, { created: isCreated, message, remember = t
 // @desc Start password reset (request email)
 // @route POST /api/auth/forgot
 export const forgotPassword = async (req, res) => {
-  // There is no email delivery configured. Only explicit development/test
-  // environments may return reset tokens, regardless of FRONTEND_URL.
-  if (!['development', 'test'].includes(process.env.NODE_ENV)) {
+  const isDevelopment = ['development', 'test'].includes(process.env.NODE_ENV);
+  const mailConfig = isDevelopment ? null : getPasswordResetMailConfig();
+  if (!isDevelopment && !mailConfig) {
     return sendError(res, 503, 'Password reset is temporarily unavailable.', 'PASSWORD_RESET_UNAVAILABLE');
   }
 
-  const { email } = req.body;
+  const { email } = req.body || {};
+  if (typeof email !== 'string' || !email.trim()) return badRequest(res, 'Email is required');
+
   try {
-    const user = await User.findOne({ email });
+    const user = await User.findOne({ email: email.trim() });
     if (!user) return ok(res, null, "If that email exists, a reset link has been sent.");
 
     const resetToken = crypto.randomBytes(32).toString("hex");
-    user.resetPasswordToken = resetToken;
+    const tokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+    user.resetPasswordToken = tokenHash;
     user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
     await user.save();
 
-    const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset?token=${resetToken}`;
+    if (isDevelopment) {
+      const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset?token=${resetToken}`;
+      return ok(res, { resetUrl, resetToken }, "Development reset link generated.");
+    }
 
-    return ok(res, { resetUrl, resetToken }, "Development reset link generated.");
+    try {
+      const resetUrl = buildPasswordResetUrl(mailConfig.frontendUrl, resetToken);
+      await sendPasswordResetEmail(user.email, resetUrl, mailConfig);
+    } catch (error) {
+      console.error('Password reset email failed', { name: error.name, code: error.code });
+      await User.updateOne(
+        { _id: user._id, resetPasswordToken: tokenHash },
+        { $unset: { resetPasswordToken: '', resetPasswordExpires: '' } }
+      ).catch(() => {});
+    }
+
+    return ok(res, null, "If that email exists, a reset link has been sent.");
   } catch (error) {
-    return sendError(res, 500, error.message || 'Internal Server Error');
+    console.error('Password reset request failed', { name: error.name, code: error.code });
+    return sendError(res, 500, 'Internal Server Error');
   }
 };
 
 // @desc Complete password reset
 // @route POST /api/auth/reset
 export const resetPassword = async (req, res) => {
-  const { token, password } = req.body;
+  const { token, password } = req.body || {};
+  if (typeof token !== 'string' || !/^[a-f0-9]{64}$/.test(token)) {
+    return badRequest(res, "Invalid or expired reset token");
+  }
+  if (typeof password !== 'string' || password.length < 6) {
+    return badRequest(res, 'Password must be at least 6 characters');
+  }
+
   try {
-    const user = await User.findOne({ resetPasswordToken: token, resetPasswordExpires: { $gt: new Date() } });
+    const tokenHash = crypto.createHash('sha256').update(token).digest('hex');
+    const user = await User.findOne({ resetPasswordToken: tokenHash, resetPasswordExpires: { $gt: new Date() } });
     if (!user) return badRequest(res, "Invalid or expired reset token");
 
     user.password = password;
@@ -103,7 +130,8 @@ export const resetPassword = async (req, res) => {
 
     return ok(res, { token: newToken, name: user.name }, "Password has been reset");
   } catch (error) {
-    return sendError(res, 500, error.message || 'Internal Server Error');
+    console.error('Password reset failed', { name: error.name, code: error.code });
+    return sendError(res, 500, 'Internal Server Error');
   }
 };
 
