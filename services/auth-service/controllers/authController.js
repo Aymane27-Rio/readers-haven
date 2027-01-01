@@ -61,6 +61,12 @@ const sendAuthResponse = (res, user, { created: isCreated, message, remember = t
 // @desc Start password reset (request email)
 // @route POST /api/auth/forgot
 export const forgotPassword = async (req, res) => {
+  // There is no email delivery configured. Only explicit development/test
+  // environments may return reset tokens, regardless of FRONTEND_URL.
+  if (!['development', 'test'].includes(process.env.NODE_ENV)) {
+    return sendError(res, 503, 'Password reset is temporarily unavailable.', 'PASSWORD_RESET_UNAVAILABLE');
+  }
+
   const { email } = req.body;
   try {
     const user = await User.findOne({ email });
@@ -71,11 +77,9 @@ export const forgotPassword = async (req, res) => {
     user.resetPasswordExpires = new Date(Date.now() + 60 * 60 * 1000); // 1 hour
     await user.save();
 
-    const isProd = process.env.NODE_ENV === 'production' && !(process.env.FRONTEND_URL || '').includes('localhost');
     const resetUrl = `${process.env.FRONTEND_URL || 'http://localhost:5173'}/reset?token=${resetToken}`;
 
-    // In dev or localhost cluster, return token/resetUrl for convenience; in real prod, you'd send an email
-    return ok(res, { resetUrl: isProd ? undefined : resetUrl, resetToken: isProd ? undefined : resetToken }, "Reset link generated.");
+    return ok(res, { resetUrl, resetToken }, "Development reset link generated.");
   } catch (error) {
     return sendError(res, 500, error.message || 'Internal Server Error');
   }

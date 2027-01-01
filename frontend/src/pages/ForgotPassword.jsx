@@ -21,10 +21,10 @@ export default function ForgotPassword() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email })
       });
-      setStatus("If that email exists, a reset link has been sent.");
+      setStatus("If that email exists, a development reset link is shown below.");
       if (data?.resetUrl) setDevLink(data.resetUrl);
-    } catch {
-      setError("Network error");
+    } catch (err) {
+      setError(err.message || "Unable to request a reset link");
       setStatus("");
     }
   };
@@ -35,7 +35,7 @@ export default function ForgotPassword() {
         <header className="auth-header">
           <div className="auth-crest" aria-hidden="true"></div>
           <h1 className="auth-title">Forgot Password</h1>
-          <p className="auth-tagline">We will email you a reset link</p>
+          <p className="auth-tagline">Request a password reset link</p>
         </header>
 
         <form className="form" onSubmit={handleSubmit} noValidate>
