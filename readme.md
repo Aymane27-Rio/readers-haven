@@ -94,6 +94,7 @@ Configuration is provided through environment variables and Kubernetes ConfigMap
 
   - deploy-k8s.ps1 now checks for and applies the local secret before the workloads.
   - Production sign-up fails closed if RECAPTCHA_SECRET is missing. The development bypass marker is accepted only outside production.
+  - Password reset currently has no email delivery. The `/api/auth/forgot` endpoint returns a reset link only when `NODE_ENV` is explicitly `development` or `test`; in production it returns HTTP 503 without creating a token. Configure email delivery before enabling production password reset.
   - A credential that was committed should be treated as exposed. Rotate it in the running environment; changing the repository file does not remove it from Git history. After updating the key, restart the workloads so they all use the same value. Existing sessions signed with the old key will need to sign in again.
 
 ---
